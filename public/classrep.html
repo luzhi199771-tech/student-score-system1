@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班委面板</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            max-width: 500px;
+            width: 90%;
+        }
+        .close-modal {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        .suggestion-item {
+            border-bottom: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .btn {
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <h2>👥 班委面板 - 欢迎，<span id="userName"></span></h2>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <h3>📬 收到的建议信</h3>
+                <div id="suggestionsList">加载中...</div>
+            </div>
+            <div class="card">
+                <h3>📝 功能</h3>
+                <button id="announceBtn" class="btn">📢 发布班级公告</button>
+                <button id="scoreSuggestBtn" class="btn">➕ 发送加扣分建议</button>
+            </div>
+        </div>
+
+        <!-- 发布公告弹窗 -->
+        <div id="announceModal" class="modal">
+            <div class="modal-content">
+                <h3>发布公告</h3>
+                <input type="text" id="announceTitle" placeholder="标题" style="width:100%; margin:10px 0;">
+                <textarea id="announceContent" rows="4" placeholder="内容" style="width:100%;"></textarea>
+                <button id="submitAnnounce" class="btn">发布</button>
+                <button class="close-modal" onclick="closeModal('announceModal')">取消</button>
+                <div id="announceMsg"></div>
+            </div>
+        </div>
+
+        <!-- 加扣分建议弹窗 -->
+        <div id="scoreSuggestModal" class="modal">
+            <div class="modal-content">
+                <h3>发送加扣分建议</h3>
+                <label>学生姓名</label>
+                <select id="studentNameSelect" style="width:100%; margin:10px 0;">
+                    <option value="">-- 请选择学生 --</option>
+                </select>
+                <label>分数变化（正数为加分，负数为扣分）</label>
+                <input type="number" id="points" placeholder="例如：+5 或 -3" style="width:100%; margin:10px 0;">
+                <label>原因</label>
+                <textarea id="reason" rows="3" placeholder="原因" style="width:100%;"></textarea>
+                <button id="submitScoreSuggest" class="btn">发送建议</button>
+                <button class="close-modal" onclick="closeModal('scoreSuggestModal')">取消</button>
+                <div id="scoreSuggestMsg"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        let studentsList = [];
+
+        async function loadStudents() {
+            const res = await apiRequest('/api/students/list');
+            if (res && res.ok) {
+                studentsList = await res.json();
+                const select = document.getElementById('studentNameSelect');
+                select.innerHTML = '<option value="">-- 请选择学生 --</option>';
+                studentsList.forEach(s => {
+                    const option = document.createElement('option');
+                    option.value = s.studentId;
+                    option.textContent = `${s.name} (${s.studentId})`;
+                    select.appendChild(option);
+                });
+            } else console.error('加载学生列表失败');
+        }
+
+        async function loadSuggestions() {
+            const res = await apiRequest('/api/classrep/suggestions');
+            if (res && res.ok) {
+                const data = await res.json();
+                const container = document.getElementById('suggestionsList');
+                if (data.length === 0) container.innerHTML = '<p>暂无建议信</p>';
+                else {
+                    container.innerHTML = data.map(sug => `
+                        <div class="suggestion-item">
+                            <strong>${sug.fromName}</strong> (${sug.fromRole})<br>
+                            <small>${new Date(sug.createdAt).toLocaleString()}</small>
+                            <p>${sug.content}</p>
+                        </div>
+                    `).join('');
+                }
+            }
+        }
+
+        function initAnnounce() {
+            const modal = document.getElementById('announceModal');
+            document.getElementById('announceBtn').onclick = () => modal.style.display = 'flex';
+            document.getElementById('submitAnnounce').onclick = async () => {
+                const title = document.getElementById('announceTitle').value.trim();
+                const content = document.getElementById('announceContent').value.trim();
+                if (!title || !content) {
+                    document.getElementById('announceMsg').innerText = '请填写完整';
+                    return;
+                }
+                const res = await apiRequest('/api/classrep/announce', {
+                    method: 'POST',
+                    body: JSON.stringify({ title, content })
+                });
+                if (res && res.ok) {
+                    document.getElementById('announceMsg').innerText = '发布成功！';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('announceTitle').value = '';
+                        document.getElementById('announceContent').value = '';
+                        document.getElementById('announceMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('announceMsg').innerText = err.error || '发布失败';
+                }
+            };
+        }
+
+        function initScoreSuggest() {
+            const modal = document.getElementById('scoreSuggestModal');
+            document.getElementById('scoreSuggestBtn').onclick = () => modal.style.display = 'flex';
+            document.getElementById('submitScoreSuggest').onclick = async () => {
+                const studentId = document.getElementById('studentNameSelect').value;
+                const points = parseInt(document.getElementById('points').value);
+                const reason = document.getElementById('reason').value.trim();
+                if (!studentId) {
+                    document.getElementById('scoreSuggestMsg').innerText = '请选择学生';
+                    return;
+                }
+                if (isNaN(points)) {
+                    document.getElementById('scoreSuggestMsg').innerText = '请输入有效的分数变化';
+                    return;
+                }
+                if (!reason) {
+                    document.getElementById('scoreSuggestMsg').innerText = '请输入原因';
+                    return;
+                }
+                const res = await apiRequest('/api/classrep/score_suggest', {
+                    method: 'POST',
+                    body: JSON.stringify({ studentId, points, reason })
+                });
+                if (res && res.ok) {
+                    document.getElementById('scoreSuggestMsg').innerText = '建议已发送给管理员/我';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('studentNameSelect').value = '';
+                        document.getElementById('points').value = '';
+                        document.getElementById('reason').value = '';
+                        document.getElementById('scoreSuggestMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('scoreSuggestMsg').innerText = err.error || '发送失败';
+                }
+            };
+        }
+
+        function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
+
+        window.onload = async () => {
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            if (user.role !== 'classrep') { alert('权限错误'); logout(); return; }
+            document.getElementById('userName').innerText = user.name;
+            await loadStudents();
+            await loadSuggestions();
+            initAnnounce();
+            initScoreSuggest();
+        };
+    </script>
+</body>
+</html>

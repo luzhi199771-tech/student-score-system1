@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班级平时分管理系统</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📚 班级平时分管理系统</h1>
+        <div class="card">
+            <h2>身份选择</h2>
+            <div class="role-buttons">
+                <button class="role-btn" data-role="student">👨‍🎓 学生</button>
+                <button class="role-btn" data-role="classrep">👥 班委</button>
+                <button class="role-btn" data-role="admin">🔧 管理员</button>
+                <button class="role-btn" data-role="superadmin">⭐ 我</button>
+            </div>
+            <form id="loginForm">
+                <div class="input-group">
+                    <label>姓名</label>
+                    <input type="text" id="name" required>
+                </div>
+                <div class="input-group">
+                    <label>学号</label>
+                    <input type="text" id="studentId" required>
+                </div>
+                <div class="input-group">
+                    <label>密码</label>
+                    <input type="password" id="password" required>
+                </div>
+                <button type="submit" class="btn">登录</button>
+            </form>
+            <div id="errorMsg" class="error"></div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>

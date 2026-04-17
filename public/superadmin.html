@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>超级管理员面板</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            max-width: 900px;
+            width: 90%;
+            max-height: 80%;
+            overflow-y: auto;
+        }
+        .close-modal {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        .btn {
+            margin-bottom: 12px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #667eea;
+            color: white;
+        }
+        .batch-table {
+            margin: 15px 0;
+            overflow-x: auto;
+        }
+        .batch-table input, .batch-table select {
+            width: 100%;
+            padding: 6px;
+            box-sizing: border-box;
+        }
+        .add-row-btn {
+            background: #48bb78;
+            margin-top: 10px;
+            width: auto;
+            display: inline-block;
+        }
+        .delete-btn {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .edit-btn {
+            background: #3182ce;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .template-item {
+            border-bottom: 1px solid #ddd;
+            padding: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        select[multiple] {
+            height: 120px;
+        }
+        .score-record-row {
+            margin-bottom: 10px;
+            padding: 8px;
+            background: #f9f9f9;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <h2>⭐ 超级管理员面板 - 欢迎，<span id="userName"></span></h2>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <h3>👥 用户管理</h3>
+                <button id="batchAddUserBtn" class="btn">➕ 批量添加学生</button>
+                <button id="viewUsersBtn" class="btn">📋 查看所有用户（密码隐藏）</button>
+                <button id="viewTotalScoresBtn" class="btn">📊 查看所有学生当前总分</button>
+                <button id="deleteUserBtn" class="btn">🗑️ 删除账号</button>
+                <button id="viewStudentDeductionsBtn" class="btn">📉 查看学生扣分记录</button>
+            </div>
+            <div class="card">
+                <h3>📊 分数管理</h3>
+                <button id="manageTemplatesBtn" class="btn">⚙️ 管理加扣分原因模板</button>
+                <button id="addScoreBtn" class="btn">📝 批量加扣分（多选学生）</button>
+                <button id="updateScoreBtn" class="btn">✏️ 修改加扣分记录</button>
+                <button id="viewAllScoresBtn" class="btn">🔍 查看所有加扣分记录</button>
+                <button id="viewDeductionsBtn" class="btn">📉 查看所有扣分记录</button>
+                <button id="viewSuggestionsBtn" class="btn">📬 查看班委加扣分建议</button>
+            </div>
+            <div class="card">
+                <h3>📜 班级管理</h3>
+                <button id="updateRulesBtn" class="btn">📖 修改班规</button>
+                <button id="viewLogsBtn" class="btn">📜 查看所有操作记录</button>
+                <button id="banBtn" class="btn">🚫 论坛禁言</button>
+            </div>
+        </div>
+
+        <!-- 批量添加用户弹窗 -->
+        <div id="batchAddUserModal" class="modal">
+            <div class="modal-content">
+                <h3>批量添加用户</h3>
+                <div class="batch-table">
+                    <table id="batchUserTable">
+                        <thead>
+                            <tr><th>姓名</th><th>学号</th><th>密码</th><th>身份</th><th>操作</th></tr>
+                        </thead>
+                        <tbody id="batchUserTbody"></tbody>
+                    </table>
+                </div>
+                <button id="addBatchRowBtn" class="btn add-row-btn">➕ 添加一行</button>
+                <button id="submitBatchUsers" class="btn" style="background:#48bb78;">批量提交</button>
+                <button class="close-modal" onclick="closeModal('batchAddUserModal')">取消</button>
+                <div id="batchUserMsg"></div>
+            </div>
+        </div>
+
+        <!-- 查看所有用户弹窗 -->
+        <div id="viewUsersModal" class="modal">
+            <div class="modal-content">
+                <h3>所有用户信息</h3>
+                <div id="usersList"></div>
+                <button class="close-modal" onclick="closeModal('viewUsersModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 查看所有学生总分弹窗 -->
+        <div id="totalScoresModal" class="modal">
+            <div class="modal-content">
+                <h3>所有学生当前总分</h3>
+                <div id="totalScoresList"></div>
+                <button class="close-modal" onclick="closeModal('totalScoresModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 删除账号弹窗 -->
+        <div id="deleteUserModal" class="modal">
+            <div class="modal-content">
+                <h3>删除账号</h3>
+                <select id="deleteUserSelect" style="width:100%; margin-bottom:10px;"></select>
+                <button id="confirmDeleteUser" class="btn" style="background:#e53e3e;">确认删除</button>
+                <button class="close-modal" onclick="closeModal('deleteUserModal')">取消</button>
+                <div id="deleteUserMsg"></div>
+            </div>
+        </div>
+
+        <!-- 查看学生扣分记录弹窗 -->
+        <div id="studentDeductionsModal" class="modal">
+            <div class="modal-content">
+                <h3>查看学生扣分记录</h3>
+                <label>选择学生</label>
+                <select id="studentDeductionSelect" style="width:100%; margin-bottom:10px;">
+                    <option value="">-- 请选择学生 --</option>
+                </select>
+                <div id="studentDeductionsList" style="max-height:400px; overflow-y:auto;"></div>
+                <button class="close-modal" onclick="closeModal('studentDeductionsModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 管理加扣分原因模板弹窗 -->
+        <div id="manageTemplatesModal" class="modal">
+            <div class="modal-content">
+                <h3>加扣分原因模板管理</h3>
+                <div id="templatesList" style="margin-bottom:15px;"></div>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="newTemplateReason" placeholder="新原因名称" style="flex:2;">
+                    <input type="number" id="newTemplatePoints" placeholder="分数（正/负）" style="flex:1;">
+                    <button id="addTemplateBtn" class="btn" style="width:auto;">添加模板</button>
+                </div>
+                <button class="close-modal" onclick="closeModal('manageTemplatesModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 批量加扣分弹窗（多选学生） -->
+        <div id="addScoreModal" class="modal">
+            <div class="modal-content">
+                <h3>批量加扣分</h3>
+                <label>选择学生（可多选）</label>
+                <select id="studentMultiSelect" multiple style="width:100%; margin-bottom:10px;"></select>
+                <label>选择原因模板</label>
+                <select id="reasonTemplateSelect" style="width:100%; margin-bottom:10px;">
+                    <option value="">-- 请选择模板 --</option>
+                </select>
+                <label>或手动输入原因</label>
+                <input type="text" id="customReason" placeholder="自定义原因" style="width:100%; margin-bottom:10px;">
+                <label>分数（自动填充，可修改）</label>
+                <input type="number" id="scorePoints" placeholder="分数" style="width:100%; margin-bottom:10px;">
+                <button id="submitBatchScore" class="btn">确认添加（今晚12点生效）</button>
+                <button class="close-modal" onclick="closeModal('addScoreModal')">取消</button>
+                <div id="addScoreMsg"></div>
+            </div>
+        </div>
+
+        <!-- 修改加扣分记录弹窗 -->
+        <div id="updateScoreModal" class="modal">
+            <div class="modal-content">
+                <h3>修改加扣分记录</h3>
+                <select id="updateScoreSelect" style="width:100%; margin-bottom:10px;"></select>
+                <input type="number" id="updatePoints" placeholder="新分数" style="width:100%; margin-bottom:10px;">
+                <input type="text" id="updateReason" placeholder="新原因" style="width:100%; margin-bottom:10px;">
+                <button id="submitUpdateScore" class="btn">确认修改</button>
+                <button class="close-modal" onclick="closeModal('updateScoreModal')">取消</button>
+                <div id="updateScoreMsg"></div>
+            </div>
+        </div>
+
+        <!-- 查看所有加扣分记录弹窗 -->
+        <div id="allScoresModal" class="modal">
+            <div class="modal-content">
+                <h3>所有加扣分记录</h3>
+                <div id="allScoresList"></div>
+                <button class="close-modal" onclick="closeModal('allScoresModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 查看所有扣分记录弹窗 -->
+        <div id="deductionsModal" class="modal">
+            <div class="modal-content">
+                <h3>所有扣分记录</h3>
+                <div id="deductionsList"></div>
+                <button class="close-modal" onclick="closeModal('deductionsModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 查看班委加扣分建议弹窗 -->
+        <div id="suggestionsModal" class="modal">
+            <div class="modal-content">
+                <h3>班委加扣分建议</h3>
+                <div id="suggestionsList"></div>
+                <button class="close-modal" onclick="closeModal('suggestionsModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 修改班规弹窗 -->
+        <div id="updateRulesModal" class="modal">
+            <div class="modal-content">
+                <h3>修改班规</h3>
+                <textarea id="rulesContent" rows="8" style="width:100%; margin-bottom:10px;"></textarea>
+                <button id="submitUpdateRules" class="btn">保存修改</button>
+                <button class="close-modal" onclick="closeModal('updateRulesModal')">取消</button>
+                <div id="updateRulesMsg"></div>
+            </div>
+        </div>
+
+        <!-- 查看操作记录弹窗 -->
+        <div id="logsModal" class="modal">
+            <div class="modal-content">
+                <h3>操作记录</h3>
+                <div id="logsList"></div>
+                <button class="close-modal" onclick="closeModal('logsModal')">关闭</button>
+            </div>
+        </div>
+
+        <!-- 论坛禁言弹窗 -->
+        <div id="banModal" class="modal">
+            <div class="modal-content">
+                <h3>论坛禁言</h3>
+                <select id="studentSelect" style="width:100%; margin-bottom:10px;"></select>
+                <input type="number" id="banHours" placeholder="禁言时长（小时）" style="width:100%; margin-bottom:10px;">
+                <button id="submitBan" class="btn">确认禁言</button>
+                <button class="close-modal" onclick="closeModal('banModal')">取消</button>
+                <div id="banMsg"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        // ---------- 辅助函数 ----------
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        // ---------- 全局变量 ----------
+        let allStudents = [];
+        let templates = [];
+        let allScoreRecords = [];
+
+        // 加载所有学生
+        async function loadStudents() {
+            const res = await apiRequest('/api/students/list');
+            if (res && res.ok) {
+                allStudents = await res.json();
+                // 批量加扣分多选框
+                const multiSelect = document.getElementById('studentMultiSelect');
+                multiSelect.innerHTML = '';
+                // 查看扣分记录下拉框
+                const deductionSelect = document.getElementById('studentDeductionSelect');
+                deductionSelect.innerHTML = '<option value="">-- 请选择学生 --</option>';
+                // 禁言下拉框
+                const banSelect = document.getElementById('studentSelect');
+                banSelect.innerHTML = '<option value="">-- 请选择学生 --</option>';
+                // 删除用户下拉框
+                const deleteSelect = document.getElementById('deleteUserSelect');
+                deleteSelect.innerHTML = '<option value="">-- 请选择用户 --</option>';
+
+                allStudents.forEach(s => {
+                    const optMulti = document.createElement('option');
+                    optMulti.value = s.studentId;
+                    optMulti.textContent = `${s.name} (${s.studentId})`;
+                    multiSelect.appendChild(optMulti);
+
+                    const optDeduction = document.createElement('option');
+                    optDeduction.value = s.studentId;
+                    optDeduction.textContent = `${s.name} (${s.studentId})`;
+                    deductionSelect.appendChild(optDeduction);
+
+                    const optBan = document.createElement('option');
+                    optBan.value = s.studentId;
+                    optBan.textContent = `${s.name} (${s.studentId})`;
+                    banSelect.appendChild(optBan);
+
+                    const optDelete = document.createElement('option');
+                    optDelete.value = s.studentId;
+                    optDelete.textContent = `${s.name} (${s.studentId})`;
+                    deleteSelect.appendChild(optDelete);
+                });
+
+                // 扣分记录选择变化事件
+                deductionSelect.addEventListener('change', async () => {
+                    const studentId = deductionSelect.value;
+                    if (!studentId) {
+                        document.getElementById('studentDeductionsList').innerHTML = '<p>请选择学生</p>';
+                        return;
+                    }
+                    await loadStudentDeductions(studentId);
+                });
+            }
+        }
+
+        // 加载指定学生的扣分记录
+        async function loadStudentDeductions(studentId) {
+            const container = document.getElementById('studentDeductionsList');
+            container.innerHTML = '加载中...';
+            const res = await apiRequest(`/api/admin/student_records/${studentId}`);
+            if (res && res.ok) {
+                const records = await res.json();
+                const deductionRecords = records.filter(r => r.points < 0);
+                if (deductionRecords.length === 0) {
+                    container.innerHTML = '<p>该学生暂无扣分记录</p>';
+                    return;
+                }
+                let html = `<table>
+                    <thead>
+                        <tr><th>时间</th><th>原因</th><th>扣分</th><th>状态</th></tr>
+                    </thead>
+                    <tbody>`;
+                deductionRecords.forEach(rec => {
+                    html += `<tr>
+                        <td>${new Date(rec.createdAt).toLocaleString()}</td>
+                        <td>${escapeHtml(rec.reason || '无')}</td>
+                        <td>${rec.points}分</td>
+                        <td>${rec.status === 'pending' ? '待生效' : '已生效'}</td>
+                    </tr>`;
+                });
+                html += `</tbody>`;
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = '<p>加载失败</p>';
+            }
+        }
+
+        // 加载原因模板
+        async function loadTemplates() {
+            const res = await apiRequest('/api/superadmin/reason_templates');
+            if (res && res.ok) {
+                templates = await res.json();
+                const templateSelect = document.getElementById('reasonTemplateSelect');
+                templateSelect.innerHTML = '<option value="">-- 请选择模板 --</option>';
+                templates.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t.id;
+                    opt.textContent = `${t.reason} (${t.points > 0 ? '+' : ''}${t.points}分)`;
+                    opt.setAttribute('data-points', t.points);
+                    opt.setAttribute('data-reason', t.reason);
+                    templateSelect.appendChild(opt);
+                });
+            }
+        }
+
+        // 模板选择事件
+        function initTemplateSelect() {
+            const templateSelect = document.getElementById('reasonTemplateSelect');
+            const pointsInput = document.getElementById('scorePoints');
+            const customReason = document.getElementById('customReason');
+            templateSelect.addEventListener('change', () => {
+                const selected = templateSelect.options[templateSelect.selectedIndex];
+                if (selected.value) {
+                    pointsInput.value = selected.getAttribute('data-points');
+                    customReason.value = selected.getAttribute('data-reason');
+                } else {
+                    pointsInput.value = '';
+                    customReason.value = '';
+                }
+            });
+        }
+
+        // ---------- 1. 批量添加用户 ----------
+        function initBatchAddUser() {
+            const modal = document.getElementById('batchAddUserModal');
+            document.getElementById('batchAddUserBtn').onclick = () => modal.style.display = 'flex';
+            function addRow() {
+                const tbody = document.getElementById('batchUserTbody');
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td><input type="text" class="user-name" placeholder="姓名"></td>
+                    <td><input type="text" class="user-studentId" placeholder="学号"></td>
+                    <td><input type="password" class="user-password" placeholder="密码"></td>
+                    <td><select class="user-role"><option value="student">学生</option><option value="classrep">班委</option><option value="admin">管理员</option></select></td>
+                    <td><button class="remove-row-btn" style="background:#e53e3e;">删除</button></td>
+                `;
+                row.querySelector('.remove-row-btn').onclick = () => row.remove();
+            }
+            document.getElementById('addBatchRowBtn').onclick = addRow;
+            addRow();
+            document.getElementById('submitBatchUsers').onclick = async () => {
+                const rows = document.querySelectorAll('#batchUserTbody tr');
+                const users = [];
+                for (let row of rows) {
+                    const name = row.querySelector('.user-name').value.trim();
+                    const studentId = row.querySelector('.user-studentId').value.trim();
+                    const password = row.querySelector('.user-password').value.trim();
+                    const role = row.querySelector('.user-role').value;
+                    if (name && studentId && password) users.push({ name, studentId, password, role });
+                }
+                if (users.length === 0) {
+                    document.getElementById('batchUserMsg').innerText = '至少填写一行有效数据';
+                    return;
+                }
+                let success = 0, fail = 0;
+                for (let u of users) {
+                    const res = await apiRequest('/api/superadmin/add_user', { method: 'POST', body: JSON.stringify(u) });
+                    if (res && res.ok) success++; else fail++;
+                }
+                document.getElementById('batchUserMsg').innerText = `添加完成：成功 ${success}，失败 ${fail}`;
+                if (success) {
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('batchUserMsg').innerText = '';
+                        const tbody = document.getElementById('batchUserTbody');
+                        tbody.innerHTML = '';
+                        addRow();
+                        loadStudents();
+                    }, 2000);
+                }
+            };
+        }
+
+        // ---------- 2. 查看所有用户 ----------
+        async function initViewUsers() {
+            document.getElementById('viewUsersBtn').onclick = async () => {
+                const res = await apiRequest('/api/superadmin/users');
+                if (res && res.ok) {
+                    const users = await res.json();
+                    let html = `<table>
+                        <thead>
+                            <tr><th>姓名</th><th>学号</th><th>身份</th><th>密码</th></tr>
+                        </thead>
+                        <tbody>`;
+                    users.forEach(u => {
+                        html += `<tr>
+                            <td>${escapeHtml(u.name)}</td>
+                            <td>${escapeHtml(u.studentId)}</td>
+                            <td>${escapeHtml(u.role)}</td>
+                            <td>******</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>`;
+                    document.getElementById('usersList').innerHTML = html;
+                    document.getElementById('viewUsersModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 3. 查看所有学生总分 ----------
+        async function initViewTotalScores() {
+            document.getElementById('viewTotalScoresBtn').onclick = async () => {
+                const res = await apiRequest('/api/admin/all_total_scores');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    let html = `<table>
+                        <thead>
+                            <tr><th>姓名</th><th>学号</th><th>当前总分</th></tr>
+                        </thead>
+                        <tbody>`;
+                    data.forEach(s => {
+                        html += `<tr>
+                            <td>${escapeHtml(s.name)}</td>
+                            <td>${escapeHtml(s.studentId)}</td>
+                            <td>${s.total}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>`;
+                    document.getElementById('totalScoresList').innerHTML = html;
+                    document.getElementById('totalScoresModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 4. 删除账号 ----------
+        async function initDeleteUser() {
+            const modal = document.getElementById('deleteUserModal');
+            document.getElementById('deleteUserBtn').onclick = async () => {
+                await loadStudents();
+                modal.style.display = 'flex';
+            };
+            document.getElementById('confirmDeleteUser').onclick = async () => {
+                const studentId = document.getElementById('deleteUserSelect').value;
+                if (!studentId) {
+                    document.getElementById('deleteUserMsg').innerText = '请选择用户';
+                    return;
+                }
+                const res = await apiRequest(`/api/superadmin/delete_user/${studentId}`, { method: 'DELETE' });
+                if (res && res.ok) {
+                    document.getElementById('deleteUserMsg').innerText = '删除成功';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('deleteUserMsg').innerText = '';
+                        loadStudents();
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('deleteUserMsg').innerText = err.error || '删除失败';
+                }
+            };
+        }
+
+        // ---------- 5. 查看学生扣分记录 ----------
+        function initViewStudentDeductions() {
+            const modal = document.getElementById('studentDeductionsModal');
+            document.getElementById('viewStudentDeductionsBtn').onclick = async () => {
+                await loadStudents();
+                modal.style.display = 'flex';
+                document.getElementById('studentDeductionsList').innerHTML = '<p>请选择学生</p>';
+                document.getElementById('studentDeductionSelect').value = '';
+            };
+        }
+
+        // ---------- 6. 管理原因模板 ----------
+        async function renderTemplates() {
+            await loadTemplates();
+            const container = document.getElementById('templatesList');
+            container.innerHTML = '';
+            templates.forEach(t => {
+                const div = document.createElement('div');
+                div.className = 'template-item';
+                div.innerHTML = `
+                    <span><strong>${escapeHtml(t.reason)}</strong> (${t.points}分)</span>
+                    <div>
+                        <button class="edit-btn" data-id="${t.id}">编辑</button>
+                        <button class="delete-btn" data-id="${t.id}">删除</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+            document.querySelectorAll('.edit-btn').forEach(btn => {
+                btn.onclick = async () => {
+                    const id = btn.getAttribute('data-id');
+                    const template = templates.find(t => t.id == id);
+                    const newReason = prompt('新原因', template.reason);
+                    const newPoints = parseInt(prompt('新分数', template.points));
+                    if (newReason && !isNaN(newPoints)) {
+                        await apiRequest(`/api/superadmin/reason_templates/${id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify({ reason: newReason, points: newPoints })
+                        });
+                        renderTemplates();
+                    }
+                };
+            });
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.onclick = async () => {
+                    const id = btn.getAttribute('data-id');
+                    if (confirm('确定删除该模板？')) {
+                        await apiRequest(`/api/superadmin/reason_templates/${id}`, { method: 'DELETE' });
+                        renderTemplates();
+                    }
+                };
+            });
+        }
+
+        async function addTemplate() {
+            const reason = document.getElementById('newTemplateReason').value.trim();
+            const points = parseInt(document.getElementById('newTemplatePoints').value);
+            if (!reason || isNaN(points)) {
+                alert('请填写完整');
+                return;
+            }
+            const res = await apiRequest('/api/superadmin/reason_templates', {
+                method: 'POST',
+                body: JSON.stringify({ reason, points })
+            });
+            if (res && res.ok) {
+                renderTemplates();
+                document.getElementById('newTemplateReason').value = '';
+                document.getElementById('newTemplatePoints').value = '';
+            } else {
+                alert('添加失败');
+            }
+        }
+
+        // ---------- 7. 批量加扣分 ----------
+        async function submitBatchScore() {
+            const multiSelect = document.getElementById('studentMultiSelect');
+            const selectedIds = Array.from(multiSelect.selectedOptions).map(opt => opt.value);
+            if (selectedIds.length === 0) {
+                document.getElementById('addScoreMsg').innerText = '请至少选择一名学生';
+                return;
+            }
+            let points = parseInt(document.getElementById('scorePoints').value);
+            let reason = document.getElementById('customReason').value.trim();
+            if (isNaN(points) || !reason) {
+                document.getElementById('addScoreMsg').innerText = '请填写完整的分数和原因';
+                return;
+            }
+            const res = await apiRequest('/api/superadmin/add_score_batch', {
+                method: 'POST',
+                body: JSON.stringify({ studentIds: selectedIds, points, reason })
+            });
+            if (res && res.ok) {
+                document.getElementById('addScoreMsg').innerText = '添加成功，今晚12点生效';
+                setTimeout(() => closeModal('addScoreModal'), 1500);
+            } else {
+                const err = await res.json();
+                document.getElementById('addScoreMsg').innerText = err.error || '添加失败';
+            }
+        }
+
+        // ---------- 8. 修改加扣分记录 ----------
+        async function loadAllScoresForUpdate() {
+            const res = await apiRequest('/api/superadmin/all_scores');
+            if (res && res.ok) {
+                allScoreRecords = await res.json();
+                const select = document.getElementById('updateScoreSelect');
+                select.innerHTML = '<option value="">-- 选择记录 --</option>';
+                allScoreRecords.forEach(rec => {
+                    const opt = document.createElement('option');
+                    opt.value = rec.id;
+                    opt.textContent = `ID:${rec.id} 学生:${rec.studentId} 分数:${rec.points} 原因:${rec.reason || '无'} 时间:${new Date(rec.createdAt).toLocaleString()}`;
+                    select.appendChild(opt);
+                });
+            }
+        }
+
+        async function initUpdateScore() {
+            const modal = document.getElementById('updateScoreModal');
+            document.getElementById('updateScoreBtn').onclick = async () => {
+                await loadAllScoresForUpdate();
+                modal.style.display = 'flex';
+            };
+            document.getElementById('submitUpdateScore').onclick = async () => {
+                const scoreId = document.getElementById('updateScoreSelect').value;
+                if (!scoreId) {
+                    document.getElementById('updateScoreMsg').innerText = '请选择记录';
+                    return;
+                }
+                const points = parseInt(document.getElementById('updatePoints').value);
+                const reason = document.getElementById('updateReason').value.trim();
+                if (isNaN(points) || !reason) {
+                    document.getElementById('updateScoreMsg').innerText = '请填写分数和原因';
+                    return;
+                }
+                const res = await apiRequest(`/api/superadmin/update_score/${scoreId}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ points, reason })
+                });
+                if (res && res.ok) {
+                    document.getElementById('updateScoreMsg').innerText = '修改成功';
+                    setTimeout(() => modal.style.display = 'none', 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('updateScoreMsg').innerText = err.error || '修改失败';
+                }
+            };
+        }
+
+        // ---------- 9. 查看所有加扣分记录 ----------
+        async function initViewAllScores() {
+            document.getElementById('viewAllScoresBtn').onclick = async () => {
+                const res = await apiRequest('/api/superadmin/all_scores');
+                if (res && res.ok) {
+                    const scores = await res.json();
+                    let html = `<table>
+                        <thead>
+                            <tr><th>学号</th><th>原因</th><th>分数</th><th>时间</th><th>状态</th></tr>
+                        </thead>
+                        <tbody>`;
+                    scores.forEach(s => {
+                        html += `<tr>
+                            <td>${escapeHtml(s.studentId)}</td>
+                            <td>${escapeHtml(s.reason || '')}</td>
+                            <td>${s.points}</td>
+                            <td>${new Date(s.createdAt).toLocaleString()}</td>
+                            <td>${s.status === 'pending' ? '待生效' : '已生效'}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>`;
+                    document.getElementById('allScoresList').innerHTML = html;
+                    document.getElementById('allScoresModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 10. 查看所有扣分记录 ----------
+        async function initViewDeductions() {
+            document.getElementById('viewDeductionsBtn').onclick = async () => {
+                const res = await apiRequest('/api/superadmin/deduction_records');
+                if (res && res.ok) {
+                    const records = await res.json();
+                    let html = `<table>
+                        <thead>
+                            <tr><th>学号</th><th>原因</th><th>扣分</th><th>时间</th><th>状态</th></tr>
+                        </thead>
+                        <tbody>`;
+                    records.forEach(r => {
+                        html += `<tr>
+                            <td>${escapeHtml(r.studentId)}</td>
+                            <td>${escapeHtml(r.reason || '')}</td>
+                            <td>${r.points}</td>
+                            <td>${new Date(r.createdAt).toLocaleString()}</td>
+                            <td>${r.status === 'pending' ? '待生效' : '已生效'}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>`;
+                    document.getElementById('deductionsList').innerHTML = html;
+                    document.getElementById('deductionsModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 11. 查看班委加扣分建议 ----------
+        async function initViewSuggestions() {
+            document.getElementById('viewSuggestionsBtn').onclick = async () => {
+                const res = await apiRequest('/api/admin/score_suggestions');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    const container = document.getElementById('suggestionsList');
+                    if (data.length === 0) {
+                        container.innerHTML = '<p>暂无待处理建议</p>';
+                    } else {
+                        container.innerHTML = data.map(sug => `
+                            <div class="score-record-row">
+                                <strong>学生：${escapeHtml(sug.studentId)}</strong><br>
+                                分数变化：${sug.points > 0 ? '+' : ''}${sug.points}<br>
+                                原因：${escapeHtml(sug.reason)}<br>
+                                建议人：${escapeHtml(sug.suggestedByName)}<br>
+                                <small>${new Date(sug.createdAt).toLocaleString()}</small><br>
+                                <button class="approve-suggestion" data-id="${sug.id}" style="background:#48bb78; margin-top:5px;">批准</button>
+                            </div>
+                        `).join('');
+                        document.querySelectorAll('.approve-suggestion').forEach(btn => {
+                            btn.addEventListener('click', async (e) => {
+                                const id = btn.getAttribute('data-id');
+                                const r = await apiRequest('/api/admin/approve_score', {
+                                    method: 'POST',
+                                    body: JSON.stringify({ suggestionId: id })
+                                });
+                                if (r && r.ok) {
+                                    alert('已批准，加扣分记录将在今晚12点生效');
+                                    initViewSuggestions();
+                                } else {
+                                    const err = await r.json();
+                                    alert(err.error || '批准失败');
+                                }
+                            });
+                        });
+                    }
+                    document.getElementById('suggestionsModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 12. 修改班规 ----------
+        async function initUpdateRules() {
+            const modal = document.getElementById('updateRulesModal');
+            document.getElementById('updateRulesBtn').onclick = async () => {
+                const res = await apiRequest('/api/class_rules');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    document.getElementById('rulesContent').value = data.content;
+                    modal.style.display = 'flex';
+                }
+            };
+            document.getElementById('submitUpdateRules').onclick = async () => {
+                const content = document.getElementById('rulesContent').value;
+                const res = await apiRequest('/api/superadmin/update_rules', {
+                    method: 'POST',
+                    body: JSON.stringify({ content })
+                });
+                if (res && res.ok) {
+                    document.getElementById('updateRulesMsg').innerText = '修改成功';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('updateRulesMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('updateRulesMsg').innerText = err.error || '修改失败';
+                }
+            };
+        }
+
+        // ---------- 13. 查看操作记录（表格形式） ----------
+        async function initViewLogs() {
+            document.getElementById('viewLogsBtn').onclick = async () => {
+                const res = await apiRequest('/api/superadmin/logs');
+                if (res && res.ok) {
+                    const logs = await res.json();
+                    let html = `<table>
+                        <thead>
+                            <tr><th>操作人</th><th>操作</th><th>目标</th><th>时间</th></tr>
+                        </thead>
+                        <tbody>`;
+                    logs.forEach(l => {
+                        html += `<tr>
+                            <td>${escapeHtml(l.operatorName)}</td>
+                            <td>${escapeHtml(l.action)}</td>
+                            <td>${escapeHtml(l.target || '')}</td>
+                            <td>${new Date(l.createdAt).toLocaleString()}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>`;
+                    document.getElementById('logsList').innerHTML = html;
+                    document.getElementById('logsModal').style.display = 'flex';
+                }
+            };
+        }
+
+        // ---------- 14. 论坛禁言 ----------
+        function initBan() {
+            const modal = document.getElementById('banModal');
+            document.getElementById('banBtn').onclick = () => modal.style.display = 'flex';
+            document.getElementById('submitBan').onclick = async () => {
+                const studentId = document.getElementById('studentSelect').value;
+                const hours = parseInt(document.getElementById('banHours').value);
+                if (!studentId) {
+                    document.getElementById('banMsg').innerText = '请选择学生';
+                    return;
+                }
+                if (isNaN(hours) || hours <= 0) {
+                    document.getElementById('banMsg').innerText = '请输入有效的小时数';
+                    return;
+                }
+                const res = await apiRequest('/api/admin/ban', {
+                    method: 'POST',
+                    body: JSON.stringify({ studentId, hours })
+                });
+                if (res && res.ok) {
+                    document.getElementById('banMsg').innerText = '禁言成功';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('studentSelect').value = '';
+                        document.getElementById('banHours').value = '';
+                        document.getElementById('banMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('banMsg').innerText = err.error || '禁言失败';
+                }
+            };
+        }
+
+        // ---------- 页面初始化 ----------
+        window.onload = async () => {
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            if (user.role !== 'superadmin') {
+                alert('权限错误');
+                logout();
+                return;
+            }
+            document.getElementById('userName').innerText = user.name;
+            await loadStudents();
+            await loadTemplates();
+            initBatchAddUser();
+            initViewUsers();
+            initViewTotalScores();
+            initDeleteUser();
+            initViewStudentDeductions();
+            initUpdateScore();
+            initViewAllScores();
+            initViewDeductions();
+            initViewSuggestions();
+            initUpdateRules();
+            initViewLogs();
+            initBan();
+
+            document.getElementById('manageTemplatesBtn').onclick = () => {
+                renderTemplates();
+                document.getElementById('manageTemplatesModal').style.display = 'flex';
+            };
+            document.getElementById('addTemplateBtn').onclick = addTemplate;
+            document.getElementById('addScoreBtn').onclick = () => {
+                document.getElementById('addScoreModal').style.display = 'flex';
+            };
+            initTemplateSelect();
+            document.getElementById('submitBatchScore').onclick = submitBatchScore;
+        };
+    </script>
+</body>
+</html>

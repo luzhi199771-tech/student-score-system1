@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>学生面板 - 班级平时分管理系统</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80%;
+            overflow-y: auto;
+        }
+        .close-modal {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        .latest-info {
+            background: #f0f4ff;
+            border-radius: 12px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+        .latest-info h4 {
+            margin-bottom: 10px;
+            color: #667eea;
+        }
+        .latest-info-item {
+            padding: 8px 0;
+            border-bottom: 1px solid #ddd;
+            font-size: 0.9rem;
+        }
+        .latest-info-item:last-child {
+            border-bottom: none;
+        }
+        .btn {
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <h2>👨‍🎓 学生面板 - 欢迎，<span id="userName"></span></h2>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="card">
+            <h3>📊 我的平时分</h3>
+            <div style="font-size: 3rem; text-align: center; margin: 20px 0;" id="totalScore">--</div>
+            <h4>加扣分记录</h4>
+            <div class="table-responsive">
+                <table id="scoreRecords">
+                    <thead>
+                        <tr><th>时间</th><th>原因</th><th>分数变化</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📋 功能菜单</h3>
+            <div class="latest-info">
+                <h4>📢 最新公告</h4>
+                <div id="latestAnnouncements">加载中...</div>
+            </div>
+            <button id="viewRulesBtn" class="btn" style="background: #48bb78;">📜 查看班规</button>
+            <button id="sendSuggestionBtn" class="btn">✉️ 发送建议信</button>
+            <button id="enterForumBtn" class="btn">💬 进入班级论坛</button>
+            <button id="viewAnnouncementsBtn" class="btn">📢 查看全部公告</button>
+        </div>
+
+        <!-- 发送建议信弹窗 -->
+        <div id="suggestionModal" class="modal">
+            <div class="modal-content">
+                <h3>发送建议信</h3>
+                <select id="suggestionTarget" style="width:100%; margin:10px 0; padding:8px;">
+                    <option value="classrep">班委</option>
+                    <option value="superadmin">我</option>
+                </select>
+                <textarea id="suggestionContent" rows="5" placeholder="请输入建议内容..." style="width:100%; margin:10px 0;"></textarea>
+                <button id="submitSuggestion" class="btn">发送</button>
+                <button id="closeSuggestionModal" class="btn" style="background:#ccc;">取消</button>
+                <div id="suggestionMsg" style="margin-top:10px;"></div>
+            </div>
+        </div>
+
+        <!-- 班规弹窗 -->
+        <div id="ruleModal" class="modal">
+            <div class="modal-content">
+                <h3>📖 班规</h3>
+                <div id="ruleContent" style="margin: 15px 0; line-height: 1.6;">加载中...</div>
+                <button class="close-modal" onclick="closeModal('ruleModal')">返回</button>
+            </div>
+        </div>
+
+        <!-- 全部公告弹窗 -->
+        <div id="announcementModal" class="modal">
+            <div class="modal-content">
+                <h3>📢 全部公告</h3>
+                <div id="announcementList" style="max-height:400px; overflow-y:auto;"></div>
+                <button class="close-modal" onclick="closeModal('announcementModal')">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        async function loadStudentData() {
+            const res = await apiRequest('/api/student/scores');
+            if (res && res.ok) {
+                const data = await res.json();
+                document.getElementById('totalScore').innerText = data.total;
+                const tbody = document.querySelector('#scoreRecords tbody');
+                tbody.innerHTML = ''; // 清空避免重复
+                data.records.forEach(rec => {
+                    const row = tbody.insertRow();
+                    row.insertCell(0).innerText = new Date(rec.createdAt).toLocaleString();
+                    row.insertCell(1).innerText = rec.reason || '无';
+                    row.insertCell(2).innerText = (rec.points > 0 ? '+' : '') + rec.points;
+                });
+            }
+        }
+
+        async function loadLatestAnnouncements() {
+            const container = document.getElementById('latestAnnouncements');
+            container.innerHTML = '加载中...';
+            try {
+                const res = await apiRequest('/api/announcements');
+                if (res && res.ok) {
+                    const data = await res.json();
+                    if (data.length === 0) container.innerHTML = '<p>暂无公告</p>';
+                    else {
+                        const latest = data.slice(0, 3);
+                        container.innerHTML = latest.map(ann => `
+                            <div class="latest-info-item">
+                                <strong>${ann.title}</strong><br>
+                                <small>${new Date(ann.createdAt).toLocaleString()}</small>
+                            </div>
+                        `).join('');
+                    }
+                } else container.innerHTML = '<p>加载失败</p>';
+            } catch(err) { container.innerHTML = '<p>加载出错</p>'; }
+        }
+
+        async function viewRules() {
+            const modal = document.getElementById('ruleModal');
+            const ruleDiv = document.getElementById('ruleContent');
+            ruleDiv.innerText = '加载中...';
+            modal.style.display = 'flex';
+            const res = await apiRequest('/api/class_rules');
+            if (res && res.ok) {
+                const data = await res.json();
+                ruleDiv.innerText = data.content;
+            } else ruleDiv.innerText = '无法加载班规';
+        }
+
+        async function viewAllAnnouncements() {
+            const modal = document.getElementById('announcementModal');
+            const container = document.getElementById('announcementList');
+            container.innerHTML = '加载中...';
+            modal.style.display = 'flex';
+            const res = await apiRequest('/api/announcements');
+            if (res && res.ok) {
+                const data = await res.json();
+                if (data.length === 0) container.innerHTML = '<p>暂无公告</p>';
+                else {
+                    container.innerHTML = data.map(ann => `
+                        <div style="border-bottom:1px solid #ddd; margin-bottom:10px; padding-bottom:10px;">
+                            <strong>${ann.title}</strong><br>
+                            <small>${new Date(ann.createdAt).toLocaleString()} 发布者：${ann.publisher}</small>
+                            <p>${ann.content}</p>
+                        </div>
+                    `).join('');
+                }
+            } else container.innerHTML = '<p>加载失败</p>';
+        }
+
+        function initSuggestion() {
+            const modal = document.getElementById('suggestionModal');
+            document.getElementById('sendSuggestionBtn').onclick = () => modal.style.display = 'flex';
+            document.getElementById('closeSuggestionModal').onclick = () => {
+                modal.style.display = 'none';
+                document.getElementById('suggestionContent').value = '';
+                document.getElementById('suggestionMsg').innerText = '';
+            };
+            document.getElementById('submitSuggestion').onclick = async () => {
+                const toRole = document.getElementById('suggestionTarget').value;
+                const content = document.getElementById('suggestionContent').value;
+                if (!content.trim()) {
+                    document.getElementById('suggestionMsg').innerText = '请输入内容';
+                    return;
+                }
+                const res = await apiRequest('/api/student/suggest', {
+                    method: 'POST',
+                    body: JSON.stringify({ toRole, content })
+                });
+                if (res && res.ok) {
+                    document.getElementById('suggestionMsg').innerText = '发送成功！';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('suggestionContent').value = '';
+                        document.getElementById('suggestionMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('suggestionMsg').innerText = err.error || '发送失败';
+                }
+            };
+        }
+
+        function enterForum() { window.location.href = 'forum.html'; }
+        function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
+
+        window.onload = async () => {
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            if (user.role !== 'student') { alert('权限错误'); logout(); return; }
+            document.getElementById('userName').innerText = user.name;
+            await loadStudentData();
+            await loadLatestAnnouncements();
+            initSuggestion();
+            document.getElementById('viewRulesBtn').onclick = viewRules;
+            document.getElementById('enterForumBtn').onclick = enterForum;
+            document.getElementById('viewAnnouncementsBtn').onclick = viewAllAnnouncements;
+        };
+    </script>
+</body>
+</html>

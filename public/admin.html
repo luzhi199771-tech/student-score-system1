@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员面板</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            max-width: 700px;
+            width: 90%;
+        }
+        .close-modal {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+        .suggestion-item {
+            border-bottom: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .btn {
+            margin-bottom: 12px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #667eea;
+            color: white;
+        }
+        .student-record-box {
+            background: #f9f9f9;
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        .student-record-box select {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <h2>🔧 管理员面板 - 欢迎，<span id="userName"></span></h2>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <h3>📝 待处理的加扣分建议</h3>
+                <div id="suggestionsList">加载中...</div>
+            </div>
+            <div class="card">
+                <h3>⚙️ 功能</h3>
+                <button id="viewAllScoresBtn" class="btn">📊 查看所有学生平时分</button>
+                <button id="banBtn" class="btn">🚫 论坛禁言</button>
+            </div>
+        </div>
+
+        <div class="card student-record-box">
+            <h3>🔍 查看学生加扣分记录</h3>
+            <label>选择学生：</label>
+            <select id="recordStudentSelect">
+                <option value="">-- 请选择学生 --</option>
+            </select>
+            <div id="studentRecordsDisplay" style="margin-top: 15px;">
+                <p>选择学生后显示加扣分记录</p>
+            </div>
+        </div>
+
+        <div id="allScoresModal" class="modal">
+            <div class="modal-content">
+                <h3>所有学生平时分</h3>
+                <div id="allScoresList" style="max-height:400px; overflow-y:auto;"></div>
+                <button class="close-modal" onclick="closeModal('allScoresModal')">关闭</button>
+            </div>
+        </div>
+
+        <div id="banModal" class="modal">
+            <div class="modal-content">
+                <h3>禁言学生</h3>
+                <label>选择学生</label>
+                <select id="studentSelect" style="width:100%; margin:10px 0;">
+                    <option value="">-- 请选择学生 --</option>
+                </select>
+                <label>禁言时长（小时）</label>
+                <input type="number" id="banHours" placeholder="例如：24" style="width:100%; margin:10px 0;">
+                <button id="submitBan" class="btn">确认禁言</button>
+                <button class="close-modal" onclick="closeModal('banModal')">取消</button>
+                <div id="banMsg"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        let studentsList = [];
+
+        async function loadStudents() {
+            try {
+                const res = await apiRequest('/api/students/list');
+                if (res && res.ok) {
+                    studentsList = await res.json();
+                    const banSelect = document.getElementById('studentSelect');
+                    const recordSelect = document.getElementById('recordStudentSelect');
+                    banSelect.innerHTML = '<option value="">-- 请选择学生 --</option>';
+                    recordSelect.innerHTML = '<option value="">-- 请选择学生 --</option>';
+                    studentsList.forEach(s => {
+                        const opt1 = document.createElement('option');
+                        opt1.value = s.studentId;
+                        opt1.textContent = `${s.name} (${s.studentId})`;
+                        banSelect.appendChild(opt1);
+                        const opt2 = opt1.cloneNode(true);
+                        recordSelect.appendChild(opt2);
+                    });
+                    recordSelect.addEventListener('change', async (e) => {
+                        const studentId = e.target.value;
+                        if (!studentId) {
+                            document.getElementById('studentRecordsDisplay').innerHTML = '<p>选择学生后显示加扣分记录</p>';
+                            return;
+                        }
+                        await loadStudentRecords(studentId);
+                    });
+                }
+            } catch(err) { console.error(err); }
+        }
+
+        async function loadStudentRecords(studentId) {
+            const container = document.getElementById('studentRecordsDisplay');
+            container.innerHTML = '加载中...';
+            try {
+                const res = await apiRequest(`/api/admin/student_records/${studentId}`);
+                if (res && res.ok) {
+                    const records = await res.json();
+                    if (records.length === 0) {
+                        container.innerHTML = '<p>该学生暂无加扣分记录</p>';
+                        return;
+                    }
+                    let html = `<table>
+                        <thead>
+                            <tr><th>时间</th><th>原因</th><th>分数变化</th><th>状态</th></tr>
+                        </thead>
+                        <tbody>`;
+                    records.forEach(rec => {
+                        html += `<tr>
+                            <td>${new Date(rec.createdAt).toLocaleString()}</td>
+                            <td>${rec.reason || '无'}</td>
+                            <td>${rec.points > 0 ? '+' : ''}${rec.points}</td>
+                            <td>${rec.status === 'pending' ? '待生效' : '已生效'}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody>表`;
+                    container.innerHTML = html;
+                } else container.innerHTML = '<p>加载失败</p>';
+            } catch(err) { container.innerHTML = '<p>加载出错</p>'; }
+        }
+
+        async function loadSuggestions() {
+            const res = await apiRequest('/api/admin/score_suggestions');
+            if (res && res.ok) {
+                const data = await res.json();
+                const container = document.getElementById('suggestionsList');
+                if (data.length === 0) container.innerHTML = '<p>暂无待处理建议</p>';
+                else {
+                    container.innerHTML = data.map(sug => `
+                        <div class="suggestion-item">
+                            <strong>学生：${sug.studentId}</strong><br>
+                            分数变化：${sug.points > 0 ? '+' : ''}${sug.points}<br>
+                            原因：${sug.reason}<br>
+                            建议人：${sug.suggestedByName}<br>
+                            <small>${new Date(sug.createdAt).toLocaleString()}</small><br>
+                            <button class="btn-approve" data-id="${sug.id}" style="background:#48bb78; margin-top:5px;">批准</button>
+                        </div>
+                    `).join('');
+                    document.querySelectorAll('.btn-approve').forEach(btn => {
+                        btn.addEventListener('click', async (e) => {
+                            const id = btn.getAttribute('data-id');
+                            const r = await apiRequest('/api/admin/approve_score', {
+                                method: 'POST',
+                                body: JSON.stringify({ suggestionId: id })
+                            });
+                            if (r && r.ok) {
+                                alert('已批准，加扣分记录将在今晚12点生效');
+                                loadSuggestions();
+                            } else {
+                                const err = await r.json();
+                                alert(err.error || '批准失败');
+                            }
+                        });
+                    });
+                }
+            } else document.getElementById('suggestionsList').innerHTML = '<p>加载建议失败</p>';
+        }
+
+        async function viewAllTotalScores() {
+            const modal = document.getElementById('allScoresModal');
+            const container = document.getElementById('allScoresList');
+            container.innerHTML = '加载中...';
+            modal.style.display = 'flex';
+            const res = await apiRequest('/api/admin/all_total_scores');
+            if (res && res.ok) {
+                const data = await res.json();
+                if (data.length === 0) container.innerHTML = '<p>暂无学生数据</p>';
+                else {
+                    let html = `<table>
+                        <thead>
+                            <tr><th>姓名</th><th>学号</th><th>当前平时分</th></tr>
+                        </thead>
+                        <tbody>`;
+                    data.forEach(s => html += `<tr><td>${s.name}</td><td>${s.studentId}</td><td>${s.total}</td></tr>`);
+                    html += `</tbody>表`;
+                    container.innerHTML = html;
+                }
+            } else container.innerHTML = '<p>加载失败</p>';
+        }
+
+        function initBan() {
+            const modal = document.getElementById('banModal');
+            document.getElementById('banBtn').onclick = () => modal.style.display = 'flex';
+            document.getElementById('submitBan').onclick = async () => {
+                const studentId = document.getElementById('studentSelect').value;
+                const hours = parseInt(document.getElementById('banHours').value);
+                if (!studentId) { document.getElementById('banMsg').innerText = '请选择学生'; return; }
+                if (isNaN(hours) || hours <= 0) { document.getElementById('banMsg').innerText = '请输入有效的小时数'; return; }
+                const res = await apiRequest('/api/admin/ban', {
+                    method: 'POST',
+                    body: JSON.stringify({ studentId, hours })
+                });
+                if (res && res.ok) {
+                    document.getElementById('banMsg').innerText = '禁言成功';
+                    setTimeout(() => {
+                        modal.style.display = 'none';
+                        document.getElementById('studentSelect').value = '';
+                        document.getElementById('banHours').value = '';
+                        document.getElementById('banMsg').innerText = '';
+                    }, 1500);
+                } else {
+                    const err = await res.json();
+                    document.getElementById('banMsg').innerText = err.error || '禁言失败';
+                }
+            };
+        }
+
+        function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
+
+        window.onload = async () => {
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            if (user.role !== 'admin' && user.role !== 'superadmin') { alert('权限错误'); logout(); return; }
+            document.getElementById('userName').innerText = user.name;
+            await loadStudents();
+            await loadSuggestions();
+            initBan();
+            document.getElementById('viewAllScoresBtn').onclick = viewAllTotalScores;
+        };
+    </script>
+</body>
+</html>

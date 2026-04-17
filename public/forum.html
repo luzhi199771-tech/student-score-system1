@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班级论坛</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .post-area, .reply-area { margin-top: 20px; }
+        .reply-item { margin-left: 30px; padding-left: 15px; border-left: 3px solid #667eea; margin-top: 10px; }
+        .back-btn { background: #718096; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav-bar">
+            <h2>💬 班级论坛</h2>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+        <button class="btn back-btn" onclick="goBack()">⬅ 返回上一页</button>
+
+        <div class="card">
+            <h3>发布新帖子</h3>
+            <input type="text" id="postTitle" placeholder="标题" style="width:100%; margin-bottom:10px;">
+            <textarea id="postContent" rows="3" placeholder="内容" style="width:100%; margin-bottom:10px;"></textarea>
+            <button id="submitPostBtn" class="btn">发布帖子</button>
+            <div id="postMsg" class="error" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+            <h3>📌 所有帖子</h3>
+            <div id="postsList">加载中...</div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        function goBack() { window.history.back(); }
+
+        async function loadPosts() {
+            const res = await apiRequest('/api/forum/posts');
+            if (res && res.ok) {
+                const posts = await res.json();
+                const container = document.getElementById('postsList');
+                if (posts.length === 0) { container.innerHTML = '<p>暂无帖子，快来发布第一个吧！</p>'; return; }
+                container.innerHTML = '';
+                for (const post of posts) {
+                    const postDiv = document.createElement('div');
+                    postDiv.className = 'forum-post';
+                    postDiv.innerHTML = `
+                        <div style="display:flex; justify-content:space-between;">
+                            <strong>${escapeHtml(post.title)}</strong>
+                            <small>${new Date(post.createdAt).toLocaleString()}  by ${post.authorName}</small>
+                        </div>
+                        <p>${escapeHtml(post.content)}</p>
+                        <button class="btn-reply" data-postid="${post.id}" style="background:#48bb78; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">回复</button>
+                        <div class="replies-container" id="replies-${post.id}"></div>
+                    `;
+                    container.appendChild(postDiv);
+                    await loadReplies(post.id);
+                }
+                document.querySelectorAll('.btn-reply').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const postId = btn.getAttribute('data-postid');
+                        showReplyForm(postId);
+                    });
+                });
+            }
+        }
+
+        async function loadReplies(postId) {
+            const res = await apiRequest(`/api/forum/replies/${postId}`);
+            if (res && res.ok) {
+                const replies = await res.json();
+                const container = document.getElementById(`replies-${postId}`);
+                if (replies.length === 0) { container.innerHTML = '<small>暂无回复</small>'; return; }
+                container.innerHTML = replies.map(reply => `
+                    <div class="reply-item">
+                        <strong>${escapeHtml(reply.authorName)}</strong> <small>${new Date(reply.createdAt).toLocaleString()}</small>
+                        <p>${escapeHtml(reply.content)}</p>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function showReplyForm(postId) {
+            const container = document.getElementById(`replies-${postId}`);
+            if (container.querySelector('.reply-form')) return;
+            const formHtml = `
+                <div class="reply-form" style="margin-top:10px;">
+                    <textarea rows="2" placeholder="输入回复..." style="width:100%;"></textarea>
+                    <button class="submit-reply" data-postid="${postId}" style="margin-top:5px;">提交回复</button>
+                </div>
+            `;
+            container.insertAdjacentHTML('beforeend', formHtml);
+            container.querySelector('.submit-reply').addEventListener('click', async (e) => {
+                const textarea = container.querySelector('textarea');
+                const content = textarea.value.trim();
+                if (!content) return;
+                const res = await apiRequest('/api/forum/reply', {
+                    method: 'POST',
+                    body: JSON.stringify({ postId, content })
+                });
+                if (res && res.ok) {
+                    textarea.value = '';
+                    loadReplies(postId);
+                } else {
+                    const err = await res.json();
+                    alert(err.error || '回复失败');
+                }
+            });
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                return m;
+            });
+        }
+
+        document.getElementById('submitPostBtn').addEventListener('click', async () => {
+            const title = document.getElementById('postTitle').value.trim();
+            const content = document.getElementById('postContent').value.trim();
+            if (!title || !content) {
+                document.getElementById('postMsg').innerText = '标题和内容都不能为空';
+                return;
+            }
+            const res = await apiRequest('/api/forum/post', {
+                method: 'POST',
+                body: JSON.stringify({ title, content })
+            });
+            if (res && res.ok) {
+                document.getElementById('postTitle').value = '';
+                document.getElementById('postContent').value = '';
+                document.getElementById('postMsg').innerText = '发布成功！';
+                document.getElementById('postMsg').className = 'success';
+                setTimeout(() => { document.getElementById('postMsg').innerText = ''; }, 2000);
+                loadPosts();
+            } else {
+                const err = await res.json();
+                document.getElementById('postMsg').innerText = err.error || '发布失败';
+                document.getElementById('postMsg').className = 'error';
+            }
+        });
+
+        window.onload = () => {
+            const token = localStorage.getItem('token');
+            if (!token) { window.location.href = '/'; return; }
+            loadPosts();
+        };
+    </script>
+</body>
+</html>
